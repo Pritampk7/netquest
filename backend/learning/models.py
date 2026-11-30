@@ -1,0 +1,102 @@
+from django.conf import settings
+from django.db import models
+
+
+class Learner(models.Model):
+    # Nullable only to keep databases created by the original single-user demo
+    # migratable. New learner profiles are always linked to an authenticated user.
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        related_name="learner_profile",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+    )
+    name = models.CharField(max_length=80, default="Network Explorer")
+    total_xp = models.PositiveIntegerField(default=0)
+    current_streak = models.PositiveIntegerField(default=0)
+    longest_streak = models.PositiveIntegerField(default=0)
+    last_activity_date = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+
+
+class Track(models.Model):
+    LEVEL_CHOICES = [
+        ("beginner", "Beginner"),
+        ("intermediate", "Intermediate"),
+        ("advanced", "Advanced"),
+    ]
+    slug = models.SlugField(unique=True)
+    title = models.CharField(max_length=120)
+    subtitle = models.CharField(max_length=180, blank=True)
+    description = models.TextField(blank=True)
+    level = models.CharField(max_length=20, choices=LEVEL_CHOICES)
+    order = models.PositiveSmallIntegerField(default=0)
+    estimated_days = models.PositiveSmallIntegerField(default=7)
+    icon = models.CharField(max_length=32, default="network")
+
+    class Meta:
+        ordering = ["order"]
+
+    def __str__(self):
+        return self.title
+
+
+class Mission(models.Model):
+    track = models.ForeignKey(Track, related_name="missions", on_delete=models.CASCADE)
+    slug = models.SlugField(unique=True)
+    day_number = models.PositiveSmallIntegerField()
+    title = models.CharField(max_length=140)
+    summary = models.CharField(max_length=240)
+    lesson = models.TextField(blank=True)
+    challenge = models.TextField(blank=True)
+    starter_code = models.TextField(blank=True)
+    hint = models.TextField(blank=True)
+    sample_input = models.TextField(blank=True)
+    task_type = models.CharField(max_length=40, default="concept")
+    # Private grader configuration. Do not serialize this field to the browser:
+    # it can contain hidden test inputs and expected outputs.
+    evaluation_config = models.JSONField(default=dict, blank=True)
+    xp_reward = models.PositiveSmallIntegerField(default=50)
+    duration_minutes = models.PositiveSmallIntegerField(default=10)
+
+    class Meta:
+        ordering = ["track__order", "day_number"]
+
+    def __str__(self):
+        return f"{self.track.title} · Day {self.day_number}: {self.title}"
+
+
+class MissionAttempt(models.Model):
+    learner = models.ForeignKey(Learner, related_name="attempts", on_delete=models.CASCADE)
+    mission = models.ForeignKey(Mission, related_name="attempts", on_delete=models.CASCADE)
+    submitted_code = models.TextField(blank=True)
+    status = models.CharField(max_length=20, default="in_progress")
+    score = models.PositiveSmallIntegerField(default=0)
+    feedback = models.JSONField(default=list, blank=True)
+    check_results = models.JSONField(default=list, blank=True)
+    attempts_count = models.PositiveSmallIntegerField(default=0)
+    xp_awarded = models.PositiveSmallIntegerField(default=0)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["learner", "mission"], name="unique_learner_mission_attempt")
+        ]
+
+
+class SkillProgress(models.Model):
+    learner = models.ForeignKey(Learner, related_name="skills", on_delete=models.CASCADE)
+    slug = models.SlugField()
+    title = models.CharField(max_length=100)
+    score = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["learner", "slug"], name="unique_learner_skill")
+        ]
+        ordering = ["title"]
