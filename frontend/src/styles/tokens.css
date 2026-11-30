@@ -1,0 +1,92 @@
+/*
+ * NetQuest design tokens — dark-first premium theme.
+ * Dark values live on :root; [data-theme="light"] and the light media query override.
+ * Every component reads these variables; never hard-code a color.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --nq-ink: #080b11;
+  --nq-ink-2: #0b0f17;
+  --nq-panel: #10151f;
+  --nq-panel-2: #0c111a;
+  --nq-raise: #151c28;
+  --nq-line: #1d2633;
+  --nq-line-soft: rgba(255, 255, 255, 0.055);
+
+  /* Text */
+  --nq-fg: #eaeff7;
+  --nq-muted: #8795a9;
+  --nq-faint: #586579;
+
+  /* Brand + accents */
+  --nq-signal: #2ff0a2;
+  --nq-signal-deep: #10b97b;
+  --nq-signal-glow: rgba(47, 240, 162, 0.22);
+  --nq-cyan: #54d2ff;
+  --nq-violet: #a493ff;
+  --nq-gold: #ffce73;
+
+  /* Semantic (separate from accent) */
+  --nq-success: #2ff0a2;
+  --nq-warning: #ffce73;
+  --nq-danger: #ff6a7d;
+
+  /* Radius */
+  --nq-r-sm: 9px;
+  --nq-r-md: 13px;
+  --nq-r-lg: 18px;
+  --nq-r-xl: 24px;
+
+  /* Spacing scale (4px base) */
+  --nq-sp-1: 4px;
+  --nq-sp-2: 8px;
+  --nq-sp-3: 12px;
+  --nq-sp-4: 16px;
+  --nq-sp-5: 20px;
+  --nq-sp-6: 24px;
+  --nq-sp-8: 32px;
+
+  /* Typography */
+  --nq-ff-display: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+  --nq-ff-body: 'Inter', system-ui, -apple-system, sans-serif;
+  --nq-ff-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+
+  --nq-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.75);
+  --nq-shadow-sm: 0 6px 20px -8px rgba(0, 0, 0, 0.5);
+
+  /* Safe-area-aware gutters */
+  --nq-gutter: max(16px, env(safe-area-inset-left, 0px));
+  --nq-gutter-r: max(16px, env(safe-area-inset-right, 0px));
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --nq-ink: #f4f6fa;
+  --nq-ink-2: #eef2f8;
+  --nq-panel: #ffffff;
+  --nq-panel-2: #f7f9fc;
+  --nq-raise: #f1f5fa;
+  --nq-line: #e4e9f1;
+  --nq-line-soft: rgba(20, 30, 50, 0.05);
+
+  --nq-fg: #152235;
+  --nq-muted: #5c6a80;
+  --nq-faint: #94a1b5;
+
+  --nq-signal: #10b97b;
+  --nq-signal-deep: #0e9966;
+  --nq-signal-glow: rgba(16, 185, 123, 0.18);
+  --nq-cyan: #2b9fd4;
+  --nq-violet: #6d5bd6;
+  --nq-gold: #c7922e;
+
+  --nq-success: #10b97b;
+  --nq-warning: #c7922e;
+  --nq-danger: #d6455a;
+
+  --nq-shadow: 0 20px 45px -24px rgba(29, 43, 67, 0.25);
+  --nq-shadow-sm: 0 4px 14px -6px rgba(29, 43, 67, 0.12);
+}
