@@ -1,0 +1,223 @@
+.shell {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: 100%;
+}
+.rail {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 22px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  padding-left: var(--nq-gutter);
+  background: linear-gradient(180deg, var(--nq-ink-2), var(--nq-ink));
+  border-right: 1px solid var(--nq-line);
+  z-index: 20;
+}
+.railTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px 18px;
+}
+.railClose {
+  display: none;
+  color: var(--nq-muted);
+}
+.navLabel {
+  font-size: 9.5px;
+  letter-spacing: 1.6px;
+  color: var(--nq-faint);
+  font-weight: 700;
+  padding: 12px 10px 7px;
+}
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  color: var(--nq-muted);
+  font-size: 13.5px;
+  font-weight: 500;
+  transition: background 0.15s, color 0.15s;
+}
+.navItem:hover {
+  background: var(--nq-line-soft);
+  color: var(--nq-fg);
+}
+.navItem svg {
+  opacity: 0.85;
+}
+.on {
+  background: color-mix(in srgb, var(--nq-signal) 11%, transparent);
+  color: var(--nq-fg);
+  box-shadow: inset 2px 0 0 var(--nq-signal);
+}
+.on svg {
+  color: var(--nq-signal);
+  opacity: 1;
+}
+.railSpacer {
+  flex: 1;
+}
+.user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 6px 2px;
+  border-top: 1px solid var(--nq-line);
+  margin: 0 4px;
+}
+.ava {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: var(--nq-ff-display);
+  background: linear-gradient(145deg, var(--nq-violet), #6d5bd6);
+  color: #fff;
+  flex-shrink: 0;
+}
+.userInfo {
+  flex: 1;
+  min-width: 0;
+}
+.userInfo strong {
+  display: block;
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.userInfo span {
+  font-size: 10.5px;
+  color: var(--nq-faint);
+}
+.railLogout {
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 7px;
+  border: 1px solid var(--nq-line);
+  background: var(--nq-line-soft);
+  color: var(--nq-muted);
+}
+.railLogout:hover {
+  color: var(--nq-danger);
+}
+
+.main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 var(--nq-gutter-r) 0 24px;
+  border-bottom: 1px solid var(--nq-line);
+  background: color-mix(in srgb, var(--nq-ink) 72%, transparent);
+  backdrop-filter: blur(16px);
+}
+.menuBtn {
+  display: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--nq-line-soft);
+  color: var(--nq-fg);
+}
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--nq-faint);
+  font-size: 12px;
+}
+.crumb strong {
+  color: var(--nq-fg);
+  font-weight: 600;
+}
+.signout {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid var(--nq-line);
+  border-radius: 8px;
+  background: var(--nq-panel);
+  color: var(--nq-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.signout:hover {
+  color: var(--nq-danger);
+}
+.view {
+  padding: 26px 28px 60px;
+  padding-left: max(28px, env(safe-area-inset-left, 0px));
+  padding-right: max(28px, env(safe-area-inset-right, 0px));
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+}
+.scrim {
+  display: none;
+}
+
+@media (max-width: 920px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+  .rail {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: 256px;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: 20px 0 45px rgba(5, 10, 18, 0.45);
+  }
+  .railOpen {
+    transform: translateX(0);
+  }
+  .railClose {
+    display: grid;
+  }
+  .menuBtn {
+    display: grid;
+  }
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    border: 0;
+    background: rgba(5, 10, 18, 0.55);
+  }
+  .view {
+    padding: 22px 18px 50px;
+    padding-left: max(18px, env(safe-area-inset-left, 0px));
+    padding-right: max(18px, env(safe-area-inset-right, 0px));
+  }
+}

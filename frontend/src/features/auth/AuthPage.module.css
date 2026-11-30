@@ -1,0 +1,118 @@
+.shell {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 28px 16px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background:
+    radial-gradient(640px 360px at 15% 8%, var(--nq-signal-glow), transparent 55%),
+    radial-gradient(520px 320px at 100% 100%, color-mix(in srgb, var(--nq-cyan) 14%, transparent), transparent 55%);
+}
+.card {
+  width: min(100%, 440px);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 32px 32px 26px;
+  border: 1px solid var(--nq-line);
+  border-radius: var(--nq-r-xl);
+  background: linear-gradient(160deg, var(--nq-panel), var(--nq-panel-2));
+  box-shadow: var(--nq-shadow);
+}
+.kicker {
+  color: var(--nq-signal);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  margin-top: 26px;
+}
+.card h1 {
+  font-size: 24px;
+  margin: 10px 0 7px;
+}
+.subtitle {
+  color: var(--nq-muted);
+  font-size: 13px;
+  line-height: 1.6;
+  margin-bottom: 20px;
+}
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: var(--nq-ink-2);
+  border: 1px solid var(--nq-line);
+  border-radius: 10px;
+  margin-bottom: 20px;
+}
+.tabs button {
+  padding: 9px;
+  border-radius: 7px;
+  color: var(--nq-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.tabs .active {
+  background: color-mix(in srgb, var(--nq-signal) 14%, transparent);
+  color: var(--nq-signal);
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--nq-fg);
+  font-size: 12px;
+  font-weight: 700;
+}
+.field input {
+  width: 100%;
+  border: 1px solid var(--nq-line);
+  border-radius: 9px;
+  padding: 11px 13px;
+  background: var(--nq-ink-2);
+  color: var(--nq-fg);
+  font-size: 13px;
+  font-weight: 500;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.field input::placeholder {
+  color: var(--nq-faint);
+}
+.field input:focus {
+  outline: none;
+  border-color: var(--nq-signal);
+  box-shadow: 0 0 0 3px var(--nq-signal-glow);
+}
+.fieldError {
+  color: var(--nq-danger);
+  font-size: 11px;
+  font-weight: 500;
+}
+.serverError {
+  border: 1px solid color-mix(in srgb, var(--nq-danger) 35%, transparent);
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--nq-danger) 12%, transparent);
+  color: var(--nq-danger);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.footnote {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 20px;
+  color: var(--nq-faint);
+  font-size: 11px;
+}
+.footnote svg {
+  color: var(--nq-signal);
+}

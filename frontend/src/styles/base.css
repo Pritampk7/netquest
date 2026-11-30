@@ -1,0 +1,73 @@
+/* Global base — applied once, on top of tokens.css. */
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--nq-ink);
+  color: var(--nq-fg);
+  font-family: var(--nq-ff-body);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  background-image: radial-gradient(900px 500px at 82% -8%, var(--nq-signal-glow), transparent 60%);
+  background-attachment: fixed;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+input,
+textarea {
+  font: inherit;
+}
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--nq-ff-display);
+  margin: 0;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+  text-wrap: balance;
+}
+p {
+  margin: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--nq-signal);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.nq-mono {
+  font-family: var(--nq-ff-mono);
+}
+.nq-tnum {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
