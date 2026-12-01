@@ -4,9 +4,10 @@
  * level — the emotional payoff that makes "learn by doing" feel like a game.
  * Honors prefers-reduced-motion: no confetti, no count animation.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { ArrowRight, Flame, Sparkles, Trophy } from 'lucide-react'
 import type { SubmitResponse } from '@/types/domain'
+import { useCountUp } from '@/ui/useCountUp'
 import styles from './RewardOverlay.module.css'
 
 function prefersReducedMotion(): boolean {
@@ -14,28 +15,6 @@ function prefersReducedMotion(): boolean {
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
   )
-}
-
-/** Count from 0 to target over `duration` ms (snaps to target when reduced-motion). */
-function useCountUp(target: number, duration = 900): number {
-  const [value, setValue] = useState(prefersReducedMotion() ? target : 0)
-  useEffect(() => {
-    if (prefersReducedMotion()) {
-      setValue(target)
-      return
-    }
-    let frame = 0
-    const start = performance.now()
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / duration)
-      const eased = 1 - Math.pow(1 - t, 3)
-      setValue(Math.round(eased * target))
-      if (t < 1) frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [target, duration])
-  return value
 }
 
 const CONFETTI_COLORS = ['#2ff0a2', '#54d2ff', '#a493ff', '#ffce73']
