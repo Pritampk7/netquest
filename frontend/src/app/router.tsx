@@ -1,19 +1,48 @@
+/**
+ * Route table. Every page is lazily loaded so it ships as its own chunk and the
+ * initial bundle stays small — the dashboard loads without the mission editor,
+ * the leaderboard without the dashboard, and so on. Protected pages get their
+ * Suspense + error boundary from AppLayout (around the Outlet); the public auth
+ * pages get theirs here.
+ */
+import { Suspense, lazy, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { RequireAuth } from '@/lib/auth/RequireAuth'
+import { RouteFallback } from '@/ui/RouteFallback'
 import { AppLayout } from './AppLayout'
-import { AuthPage } from '@/features/auth/AuthPage'
-import { DashboardPage } from '@/features/dashboard/DashboardPage'
-import { PathPage } from '@/features/learning/PathPage'
-import { TrackPage } from '@/features/learning/TrackPage'
-import { MissionPage } from '@/features/mission/MissionPage'
-import { SkillsPage } from '@/features/skills/SkillsPage'
-import { LeaderboardPage } from '@/features/leaderboard/LeaderboardPage'
+
+const AuthPage = lazy(() =>
+  import('@/features/auth/AuthPage').then((m) => ({ default: m.AuthPage })),
+)
+const DashboardPage = lazy(() =>
+  import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+)
+const PathPage = lazy(() =>
+  import('@/features/learning/PathPage').then((m) => ({ default: m.PathPage })),
+)
+const TrackPage = lazy(() =>
+  import('@/features/learning/TrackPage').then((m) => ({ default: m.TrackPage })),
+)
+const MissionPage = lazy(() =>
+  import('@/features/mission/MissionPage').then((m) => ({ default: m.MissionPage })),
+)
+const SkillsPage = lazy(() =>
+  import('@/features/skills/SkillsPage').then((m) => ({ default: m.SkillsPage })),
+)
+const LeaderboardPage = lazy(() =>
+  import('@/features/leaderboard/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage })),
+)
+
+/** Wrap a public page in its own Suspense boundary. */
+function publicPage(node: ReactNode): ReactNode {
+  return <Suspense fallback={<RouteFallback />}>{node}</Suspense>
+}
 
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/login" element={<AuthPage mode="login" />} />
-      <Route path="/register" element={<AuthPage mode="register" />} />
+      <Route path="/login" element={publicPage(<AuthPage mode="login" />)} />
+      <Route path="/register" element={publicPage(<AuthPage mode="register" />)} />
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route index element={<DashboardPage />} />

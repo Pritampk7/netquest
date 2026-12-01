@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { ErrorBoundary } from './ErrorBoundary'
+import { RouteFallback } from '@/ui/RouteFallback'
 import {
   Gauge,
   LayoutDashboard,
@@ -115,7 +117,11 @@ export function AppLayout() {
           </button>
         </header>
         <main className={styles.view}>
-          <Outlet />
+          <ErrorBoundary resetKey={location.pathname}>
+            <Suspense fallback={<RouteFallback />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
     </div>

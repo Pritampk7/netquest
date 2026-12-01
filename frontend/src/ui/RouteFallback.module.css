@@ -1,0 +1,24 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 44vh;
+  color: var(--nq-faint);
+  font-size: 13px;
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+  color: var(--nq-signal);
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
