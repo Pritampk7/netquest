@@ -1,5 +1,41 @@
 from .models import Mission, MissionAttempt
 
+# Skills every learner starts with; also used to seed a new account.
+DEFAULT_SKILLS = [
+    ("python-fundamentals", "Python fundamentals"),
+    ("networking", "Networking"),
+    ("network-automation", "Network automation"),
+    ("ansible", "Ansible"),
+]
+
+XP_PER_LEVEL = 250
+
+
+def serialize_user(user, learner=None):
+    from .models import Learner
+
+    if learner is None:
+        learner = Learner.objects.filter(user=user).first()
+    display_name = learner.name if learner else (user.get_full_name().strip() or user.email or user.username)
+    return {
+        "id": user.id,
+        "name": display_name,
+        "email": user.email,
+        "initials": "".join(part[0] for part in display_name.split()[:2]).upper() or "NQ",
+    }
+
+
+def profile_payload(learner):
+    return {
+        "name": learner.name,
+        "total_xp": learner.total_xp,
+        "current_streak": learner.current_streak,
+        "longest_streak": learner.longest_streak,
+        "rank": "Network Explorer",
+        "level": max(1, learner.total_xp // XP_PER_LEVEL + 1),
+        "xp_to_next_level": XP_PER_LEVEL - (learner.total_xp % XP_PER_LEVEL),
+    }
+
 
 def serialize_mission(mission, attempt=None, unlocked=False):
     if attempt and attempt.status == "completed":

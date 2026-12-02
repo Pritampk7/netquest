@@ -131,3 +131,16 @@ export interface SubmitResponse {
   profile: Profile
   mission: MissionSummary
 }
+
+/** Grading job lifecycle, returned by submit and the poll endpoint. */
+export type SubmissionJobStatus = 'queued' | 'running' | 'done' | 'error'
+
+export interface SubmissionJob {
+  submission_id: number
+  status: SubmissionJobStatus
+  /** Present once status is 'done' — the full grade payload. */
+  result?: SubmitResponse
+  /** Present once status is 'error'. */
+  error?: string
+  error_status?: number
+}

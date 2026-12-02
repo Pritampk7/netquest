@@ -66,6 +66,19 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / "db.sqlite3",
+            # WAL + a busy timeout let the web process and the grading workers
+            # write concurrently without "database is locked" under load. SQLite
+            # is for local dev only; set DB_ENGINE=postgres for real concurrency.
+            "OPTIONS": {
+                "timeout": 20,
+                "transaction_mode": "IMMEDIATE",
+                "init_command": (
+                    "PRAGMA journal_mode=WAL;"
+                    "PRAGMA synchronous=NORMAL;"
+                    "PRAGMA foreign_keys=ON;"
+                    "PRAGMA busy_timeout=20000;"
+                ),
+            },
         }
     }
 
@@ -94,3 +107,41 @@ CSRF_COOKIE_SECURE = os.environ.get(
 ).lower() in {"1", "true", "yes"}
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
+
+
+# ---------------------------------------------------------------------------
+# Async grading pipeline (Celery + Redis)
+# ---------------------------------------------------------------------------
+# A Redis broker turns on real async grading: the web process enqueues a job and
+# returns immediately, and a worker pool grades submissions with bounded Docker
+# concurrency. With no broker URL set, Celery runs eagerly (inline) so local
+# development needs neither Redis nor a worker and the API stays synchronous.
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "").strip()
+CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", CELERY_BROKER_URL).strip()
+
+# Eager mode is the default whenever no broker is configured.
+CELERY_TASK_ALWAYS_EAGER = os.environ.get(
+    "CELERY_TASK_ALWAYS_EAGER", "0" if CELERY_BROKER_URL else "1"
+).lower() in {"1", "true", "yes"}
+# In eager mode a task that raises should surface the error to the caller.
+CELERY_TASK_EAGER_PROPAGATES = True
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TIMEZONE = TIME_ZONE
+# One task = one evaluator container. Keep prefetch at 1 so a slow grade does not
+# hold back queued jobs, and cap how long a grade may run on the worker.
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_TIME_LIMIT = int(os.environ.get("NETQUEST_GRADE_TIME_LIMIT", "60"))
+CELERY_TASK_SOFT_TIME_LIMIT = int(os.environ.get("NETQUEST_GRADE_SOFT_TIME_LIMIT", "45"))
+# Retention for finished Submission rows' cached results in the broker backend.
+CELERY_RESULT_EXPIRES = 3600
+
+# Hint for operators: start the worker with --concurrency equal to how many
+# evaluator containers the host can run at once (each is ~0.5 CPU / 128 MB).
+NETQUEST_GRADE_CONCURRENCY = int(os.environ.get("NETQUEST_GRADE_CONCURRENCY", "4"))
+
+# A learner may not pile up submissions for the same mission; one in-flight job
+# per (learner, mission) protects the evaluator from a submit-spam loop.
+NETQUEST_MAX_INFLIGHT_PER_MISSION = 1

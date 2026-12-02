@@ -1,30 +1,28 @@
 import json
-from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import F
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
-from .evaluators import EvaluationConfigurationError, evaluate_submission
-from .sandbox import SandboxExecutionError, SandboxUnavailable
-from .models import Learner, Mission, MissionAttempt, SkillProgress, Track
-from .serializers import get_learner_mission_state, serialize_mission, serialize_track
+from .models import Learner, Mission, MissionAttempt, SkillProgress, Submission, Track
+from .serializers import (
+    DEFAULT_SKILLS,
+    get_learner_mission_state,
+    profile_payload,
+    serialize_mission,
+    serialize_track,
+    serialize_user,
+)
+from .tasks import grade_submission
 
 User = get_user_model()
-DEFAULT_SKILLS = [
-    ("python-fundamentals", "Python fundamentals"),
-    ("networking", "Networking"),
-    ("network-automation", "Network automation"),
-    ("ansible", "Ansible"),
-]
 
 
 def api_error(message, status=400, **extra):
@@ -39,29 +37,6 @@ def require_authenticated(request):
         defaults={"name": request.user.get_full_name().strip() or request.user.email or request.user.username},
     )
     return learner, None
-
-
-def serialize_user(user, learner=None):
-    if learner is None:
-        learner = Learner.objects.filter(user=user).first()
-    return {
-        "id": user.id,
-        "name": learner.name if learner else (user.get_full_name().strip() or user.email or user.username),
-        "email": user.email,
-        "initials": "".join(part[0] for part in (learner.name if learner else user.get_full_name()).split()[:2]).upper() or "NQ",
-    }
-
-
-def profile_payload(learner):
-    return {
-        "name": learner.name,
-        "total_xp": learner.total_xp,
-        "current_streak": learner.current_streak,
-        "longest_streak": learner.longest_streak,
-        "rank": "Network Explorer",
-        "level": max(1, learner.total_xp // 250 + 1),
-        "xp_to_next_level": 250 - (learner.total_xp % 250),
-    }
 
 
 @require_GET
@@ -246,8 +221,35 @@ def mission_detail(request, slug):
     })
 
 
+def _owned_submission(request, submission_id):
+    """Fetch a submission that belongs to the requester, or an error response."""
+    learner, error = require_authenticated(request)
+    if error:
+        return None, error
+    submission = Submission.objects.filter(pk=submission_id, learner=learner).first()
+    if submission is None:
+        return None, api_error("Submission not found.", 404)
+    return submission, None
+
+
+def _poll_payload(submission):
+    """The body the frontend polls for; carries the full result once graded."""
+    data = {"submission_id": submission.id, "status": submission.status}
+    if submission.status == Submission.STATUS_DONE:
+        data["result"] = submission.result
+    elif submission.status == Submission.STATUS_ERROR:
+        data["error"] = submission.error_message
+        data["error_status"] = submission.error_status
+    return data
+
+
 @require_POST
 def submit_mission(request, slug):
+    """Enqueue a submission for grading and return a job the client can poll.
+
+    In eager mode (no broker) the grade runs inline and the terminal result is
+    returned immediately — the frontend handles both shapes without changing UI.
+    """
     learner, error = require_authenticated(request)
     if error:
         return error
@@ -265,99 +267,63 @@ def submit_mission(request, slug):
         return api_error("Keep your submission under 30 KB.")
 
     mission = get_object_or_404(Mission.objects.select_related("track"), slug=slug)
-    # Reject locked submissions before spending evaluator resources. The lock
-    # state is checked again under the transaction after the evaluator returns.
+    # Reject locked submissions before queuing any evaluator work. The lock is
+    # re-checked under the transaction when the grade is finalized.
     _, _, preflight_unlocked = get_learner_mission_state(learner)
     if mission.id not in preflight_unlocked:
         return api_error("This mission is locked. Complete the previous mission first.", 403)
 
-    # Evaluate before opening the transaction. The evaluator is an isolated
-    # worker for Python or a safe YAML parser for Ansible; the Django process
-    # never executes learner Python code.
-    try:
-        result = evaluate_submission(mission, code)
-    except SandboxUnavailable as exc:
-        return api_error(str(exc), 503)
-    except SandboxExecutionError as exc:
-        return api_error(str(exc), 422)
-    except EvaluationConfigurationError as exc:
-        return api_error(str(exc), 501)
-
-    required_result_keys = {"passed", "score", "feedback", "checks"}
-    if not isinstance(result, dict) or not required_result_keys.issubset(result):
-        return api_error("The evaluator returned an incomplete result.", 502)
-
-    score = max(0, min(100, int(result.get("score", 0))))
-    passed = bool(result.get("passed"))
-    feedback = result.get("feedback", [])
-    checks = result.get("checks", [])
-    if not isinstance(feedback, list) or not isinstance(checks, list):
-        return api_error("The evaluator returned an invalid result.", 502)
-
-    # Locking the learner row serializes completion requests for this learner.
-    # The unique learner/mission constraint is a second line of protection.
-    with transaction.atomic():
-        learner = Learner.objects.select_for_update().get(pk=learner.pk)
-        missions, attempts, unlocked = get_learner_mission_state(learner)
-        if mission.id not in unlocked:
-            return api_error("This mission is locked. Complete the previous mission first.", 403)
-
-        attempt, _ = MissionAttempt.objects.select_for_update().get_or_create(
-            learner=learner,
-            mission=mission,
+    # One in-flight submission per mission protects the evaluator from a
+    # submit-spam loop and keeps the queue honest.
+    inflight = Submission.objects.filter(
+        learner=learner,
+        mission=mission,
+        status__in=[Submission.STATUS_QUEUED, Submission.STATUS_RUNNING],
+    ).count()
+    if inflight >= settings.NETQUEST_MAX_INFLIGHT_PER_MISSION:
+        return api_error(
+            "A submission for this mission is already being graded. Hang tight for the result.",
+            429,
         )
-        was_completed = attempt.status == "completed"
-        attempt.submitted_code = code
-        attempt.attempts_count = min(attempt.attempts_count + 1, 32767)
-        # Retain the best score across attempts. Completion and XP are one-time.
-        attempt.score = max(attempt.score, score)
-        attempt.feedback = feedback
-        attempt.check_results = checks
 
-        newly_awarded = 0
-        if passed and not was_completed:
-            attempt.status = "completed"
-            newly_awarded = mission.xp_reward
-            attempt.xp_awarded = newly_awarded
-            attempt.completed_at = timezone.now()
-            learner.total_xp = F("total_xp") + newly_awarded
-            today = timezone.localdate()
-            if learner.last_activity_date == today - timedelta(days=1):
-                learner.current_streak += 1
-            elif learner.last_activity_date != today:
-                learner.current_streak = 1
-            learner.longest_streak = max(learner.longest_streak, learner.current_streak)
-            learner.last_activity_date = today
-            learner.save(update_fields=[
-                "total_xp", "current_streak", "longest_streak", "last_activity_date"
-            ])
-            learner.refresh_from_db(fields=["total_xp"])
+    submission = Submission.objects.create(
+        learner=learner,
+        mission=mission,
+        submitted_code=code,
+        status=Submission.STATUS_QUEUED,
+    )
 
-            config = mission.evaluation_config or {}
-            skill_slug = config.get("skill_slug", "python-fundamentals")
-            skill_title = config.get("skill_title", "Python fundamentals")
-            skill_gain = int(config.get("skill_gain", 10))
-            skill, _ = SkillProgress.objects.get_or_create(
-                learner=learner,
-                slug=skill_slug,
-                defaults={"title": skill_title, "score": 0},
+    if settings.CELERY_TASK_ALWAYS_EAGER:
+        # Grade inline (local dev / no broker). Errors are recorded on the row;
+        # an unexpected failure is swallowed here because the row already carries
+        # a learner-facing message.
+        from .grading import grade_and_finalize
+
+        try:
+            grade_and_finalize(submission.id)
+        except Exception:  # pragma: no cover - recorded on the row already
+            pass
+        submission.refresh_from_db()
+        if submission.status == Submission.STATUS_ERROR:
+            return api_error(
+                submission.error_message or "Grading failed.",
+                submission.error_status or 500,
+                submission_id=submission.id,
             )
-            skill.score = min(100, skill.score + max(0, min(25, skill_gain)))
-            skill.save(update_fields=["score"])
-        elif not was_completed:
-            attempt.status = "in_progress"
+        return JsonResponse(_poll_payload(submission))
 
-        attempt.save()
+    # Async: hand off to a worker and let the client poll the status endpoint.
+    grade_submission.delay(submission.id)
+    return JsonResponse(
+        {"submission_id": submission.id, "status": submission.status}, status=202
+    )
 
-    return JsonResponse({
-        "passed": passed,
-        "score": score,
-        "feedback": feedback,
-        "checks": checks,
-        "xp_awarded": newly_awarded,
-        "already_completed": was_completed,
-        "attempts_count": attempt.attempts_count,
-        "profile": profile_payload(learner),
-        "mission": serialize_mission(mission, attempt, True),
-    })
+
+@require_GET
+def submission_status(request, submission_id):
+    """Poll a submission's grading state and, once done, its full result."""
+    submission, error = _owned_submission(request, submission_id)
+    if error:
+        return error
+    return JsonResponse(_poll_payload(submission))
 

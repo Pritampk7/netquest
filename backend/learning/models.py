@@ -89,6 +89,50 @@ class MissionAttempt(models.Model):
         ]
 
 
+class Submission(models.Model):
+    """Append-only record of one grading job.
+
+    Separate from MissionAttempt (which holds the per-learner/mission aggregate
+    the dashboard reads): this is the history of every individual submission and
+    its grading lifecycle, so the queue, polling and analytics all have a durable
+    row to read and write.
+    """
+
+    STATUS_QUEUED = "queued"
+    STATUS_RUNNING = "running"
+    STATUS_DONE = "done"
+    STATUS_ERROR = "error"
+    STATUS_CHOICES = [
+        (STATUS_QUEUED, "Queued"),
+        (STATUS_RUNNING, "Running"),
+        (STATUS_DONE, "Done"),
+        (STATUS_ERROR, "Error"),
+    ]
+
+    learner = models.ForeignKey(Learner, related_name="submissions", on_delete=models.CASCADE)
+    mission = models.ForeignKey(Mission, related_name="submissions", on_delete=models.CASCADE)
+    submitted_code = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_QUEUED)
+    # The full grade payload (same shape the submit endpoint returns) once done.
+    result = models.JSONField(default=dict, blank=True)
+    # A learner-facing message when status is error (evaluator unavailable, etc.).
+    error_message = models.TextField(blank=True)
+    # HTTP status the error maps to, so the poll endpoint can echo it.
+    error_status = models.PositiveSmallIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["learner", "mission", "status"]),
+            models.Index(fields=["status", "created_at"]),
+        ]
+
+    def __str__(self):
+        return f"Submission #{self.pk} · {self.mission_id} · {self.status}"
+
+
 class SkillProgress(models.Model):
     learner = models.ForeignKey(Learner, related_name="skills", on_delete=models.CASCADE)
     slug = models.SlugField()

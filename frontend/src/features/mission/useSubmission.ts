@@ -1,16 +1,15 @@
 /**
- * The async-first submission hook — the seam between the UI and grading.
+ * The async submission hook — the seam between the UI and grading.
  *
- * Today the Django endpoint grades synchronously and returns the full result in
- * one response. The UI, however, models the flow as a state machine
- * (submitting -> grading -> passed/failed) so that when grading moves to a job
- * queue (submit returns a job id, then we poll), only this hook changes and no
- * screen has to be touched.
+ * Submitting enqueues a grading job; the hook then polls the job to completion,
+ * modelling the flow as a state machine (submitting -> grading -> passed/failed).
+ * The backend may also grade inline and return the result immediately (eager
+ * mode) — the hook handles both shapes, so the mission screen never changes.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, queryKeys } from '@/lib/api'
-import type { MissionDetail, SubmitResponse } from '@/types/domain'
+import type { MissionDetail, SubmissionJob, SubmitResponse } from '@/types/domain'
 
 export type SubmissionPhase =
   | 'idle'
@@ -20,8 +19,36 @@ export type SubmissionPhase =
   | 'failed'
   | 'error'
 
-/** How long we show "sending" before switching to "grading" (feels like a pipeline). */
-const GRADING_HANDOFF_MS = 450
+const POLL_INTERVAL_MS = 900
+const POLL_MAX_ATTEMPTS = 80 // ~72s ceiling before giving up
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Poll a queued job to a terminal state; resolves with the grade result. */
+async function pollToResult(
+  submissionId: number,
+  onGrading: () => void,
+): Promise<SubmitResponse> {
+  onGrading()
+  for (let attempt = 0; attempt < POLL_MAX_ATTEMPTS; attempt += 1) {
+    await delay(POLL_INTERVAL_MS)
+    const job = await api.submissionStatus(submissionId)
+    if (job.status === 'done' && job.result) return job.result
+    if (job.status === 'error') {
+      throw new Error(job.error ?? 'Grading failed. Please try again.')
+    }
+  }
+  throw new Error('Grading is taking longer than usual. Please try again in a moment.')
+}
+
+/** Resolve a submit response (inline or queued) to the final grade result. */
+async function resolveSubmission(job: SubmissionJob, onGrading: () => void): Promise<SubmitResponse> {
+  if (job.status === 'done' && job.result) return job.result
+  if (job.status === 'error') {
+    throw new Error(job.error ?? 'Grading failed. Please try again.')
+  }
+  return pollToResult(job.submission_id, onGrading)
+}
 
 export interface SubmissionState {
   phase: SubmissionPhase
@@ -42,29 +69,30 @@ export function useSubmission(slug: string | undefined): SubmissionState {
   const [result, setResult] = useState<SubmitResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [justRewarded, setJustRewarded] = useState(false)
-  const handoffTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mountedRef = useRef(true)
 
-  const clearHandoff = () => {
-    if (handoffTimer.current) {
-      clearTimeout(handoffTimer.current)
-      handoffTimer.current = null
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
     }
-  }
-
-  useEffect(() => clearHandoff, [])
+  }, [])
 
   const mutation = useMutation({
-    mutationFn: (code: string) => api.submit(slug as string, code),
+    mutationFn: async (code: string): Promise<SubmitResponse> => {
+      const job = await api.submit(slug as string, code)
+      return resolveSubmission(job, () => {
+        // Switch to the grading phase only while still mounted and submitting.
+        if (mountedRef.current) setPhase('grading')
+      })
+    },
     onMutate: () => {
-      clearHandoff()
       setError(null)
       setResult(null)
       setJustRewarded(false)
       setPhase('submitting')
-      handoffTimer.current = setTimeout(() => setPhase('grading'), GRADING_HANDOFF_MS)
     },
     onSuccess: (res) => {
-      clearHandoff()
       setResult(res)
       setPhase(res.passed ? 'passed' : 'failed')
 
@@ -89,7 +117,6 @@ export function useSubmission(slug: string | undefined): SubmissionState {
       }
     },
     onError: (err) => {
-      clearHandoff()
       setError(err instanceof Error ? err.message : 'Submission failed. Try again.')
       setPhase('error')
     },
@@ -104,7 +131,6 @@ export function useSubmission(slug: string | undefined): SubmissionState {
   )
 
   const reset = useCallback(() => {
-    clearHandoff()
     setPhase('idle')
     setResult(null)
     setError(null)

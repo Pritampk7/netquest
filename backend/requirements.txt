@@ -1,3 +1,11 @@
 Django>=5.2,<5.3
 psycopg[binary]>=3.2,<4
 PyYAML>=6.0,<7
+
+# Async grading pipeline. Celery workers drain a Redis queue so submissions are
+# graded with bounded Docker concurrency instead of one container per request.
+# Without a broker configured the pipeline runs eagerly (inline), so local
+# development needs neither Redis nor a worker.
+celery>=5.4,<6
+redis>=6.1,<7
+packaging>=23

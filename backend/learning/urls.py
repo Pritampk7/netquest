@@ -11,4 +11,5 @@ urlpatterns = [
     path("dashboard/", views.dashboard, name="dashboard"),
     path("missions/<slug:slug>/", views.mission_detail, name="mission-detail"),
     path("missions/<slug:slug>/submit/", views.submit_mission, name="mission-submit"),
+    path("submissions/<int:submission_id>/", views.submission_status, name="submission-status"),
 ]

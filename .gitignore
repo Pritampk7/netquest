@@ -14,3 +14,7 @@ dist/
 .DS_Store
 .vscode/
 .idea/
+
+# SQLite WAL sidecar files
+*.sqlite3-wal
+*.sqlite3-shm

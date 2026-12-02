@@ -3,7 +3,7 @@ import type {
   AuthResponse,
   DashboardResponse,
   MissionDetail,
-  SubmitResponse,
+  SubmissionJob,
 } from '@/types/domain'
 import { http } from './http'
 
@@ -25,15 +25,19 @@ export const api = {
   mission: (slug: string) => http<MissionDetail>(`/missions/${slug}/`),
 
   /**
-   * Submit a solution. Today the backend grades synchronously; the mission
-   * feature's useSubmission hook wraps this so a future job-queue (submit +
-   * poll) can slot in without changing any UI.
+   * Submit a solution for grading. Returns a job: either already 'done' with the
+   * full result (eager/inline grading) or 'queued' to be polled via
+   * submissionStatus. The useSubmission hook handles both shapes.
    */
   submit: (slug: string, code: string) =>
-    http<SubmitResponse>(`/missions/${slug}/submit/`, {
+    http<SubmissionJob>(`/missions/${slug}/submit/`, {
       method: 'POST',
       body: { code, submission: code },
     }),
+
+  /** Poll a submission's grading state; carries the full result once 'done'. */
+  submissionStatus: (submissionId: number) =>
+    http<SubmissionJob>(`/submissions/${submissionId}/`),
 }
 
 export type Api = typeof api
