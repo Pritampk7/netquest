@@ -29,6 +29,12 @@ const MissionPage = lazy(() =>
 const SkillsPage = lazy(() =>
   import('@/features/skills/SkillsPage').then((m) => ({ default: m.SkillsPage })),
 )
+const GitTrackPage = lazy(() =>
+  import('@/features/git/GitTrackPage').then((m) => ({ default: m.GitTrackPage })),
+)
+const GitLevelPage = lazy(() =>
+  import('@/features/git/GitLevelPage').then((m) => ({ default: m.GitLevelPage })),
+)
 const LeaderboardPage = lazy(() =>
   import('@/features/leaderboard/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage })),
 )
@@ -49,6 +55,8 @@ export function AppRoutes() {
           <Route path="path" element={<PathPage />} />
           <Route path="path/:track" element={<TrackPage />} />
           <Route path="mission/:slug" element={<MissionPage />} />
+          <Route path="git" element={<GitTrackPage />} />
+          <Route path="git/:levelId" element={<GitLevelPage />} />
           <Route path="skills" element={<SkillsPage />} />
           <Route path="leaderboard" element={<LeaderboardPage />} />
         </Route>

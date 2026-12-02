@@ -4,6 +4,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { RouteFallback } from '@/ui/RouteFallback'
 import {
   Gauge,
+  GitBranch,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -19,6 +20,7 @@ import styles from './AppLayout.module.css'
 const NAV = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/path', label: 'Learning path', icon: Network, end: false },
+  { to: '/git', label: 'Config Control', icon: GitBranch, end: false },
   { to: '/skills', label: 'Skill map', icon: Gauge, end: false },
   { to: '/leaderboard', label: 'Leaderboard', icon: Trophy, end: false },
 ]
@@ -26,6 +28,7 @@ const NAV = [
 const CRUMBS: Record<string, string> = {
   '/': 'Overview',
   '/path': 'Learning path',
+  '/git': 'Config Control',
   '/skills': 'Skill map',
   '/leaderboard': 'Leaderboard',
 }
@@ -33,6 +36,7 @@ const CRUMBS: Record<string, string> = {
 function crumbFor(pathname: string): string {
   if (pathname.startsWith('/mission/')) return 'Mission workspace'
   if (pathname.startsWith('/path/')) return 'Track'
+  if (pathname.startsWith('/git/')) return 'Config Control'
   return CRUMBS[pathname] ?? 'Overview'
 }
 
