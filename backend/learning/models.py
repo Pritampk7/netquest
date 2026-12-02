@@ -133,6 +133,24 @@ class Submission(models.Model):
         return f"Submission #{self.pk} · {self.mission_id} · {self.status}"
 
 
+class GitLevelCompletion(models.Model):
+    """One completed level of the gamified Git track. XP is awarded once per
+    (learner, level); the unique constraint makes re-completes idempotent."""
+
+    learner = models.ForeignKey(Learner, related_name="git_completions", on_delete=models.CASCADE)
+    level_id = models.CharField(max_length=64)
+    xp_awarded = models.PositiveSmallIntegerField(default=0)
+    completed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["learner", "level_id"], name="unique_learner_git_level")
+        ]
+
+    def __str__(self):
+        return f"{self.learner_id} · git:{self.level_id}"
+
+
 class SkillProgress(models.Model):
     learner = models.ForeignKey(Learner, related_name="skills", on_delete=models.CASCADE)
     slug = models.SlugField()

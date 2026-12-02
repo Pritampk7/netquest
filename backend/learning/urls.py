@@ -13,4 +13,6 @@ urlpatterns = [
     path("missions/<slug:slug>/submit/", views.submit_mission, name="mission-submit"),
     path("missions/<slug:slug>/mentor/", views.mission_mentor, name="mission-mentor"),
     path("submissions/<int:submission_id>/", views.submission_status, name="submission-status"),
+    path("git/progress/", views.git_progress, name="git-progress"),
+    path("git/complete/", views.git_complete, name="git-complete"),
 ]

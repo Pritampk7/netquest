@@ -2,6 +2,8 @@
 import type {
   AuthResponse,
   DashboardResponse,
+  GitCompleteResponse,
+  GitProgress,
   MissionDetail,
   SubmissionJob,
 } from '@/types/domain'
@@ -38,6 +40,16 @@ export const api = {
   /** Poll a submission's grading state; carries the full result once 'done'. */
   submissionStatus: (submissionId: number) =>
     http<SubmissionJob>(`/submissions/${submissionId}/`),
+
+  /** Git-track progress (server source of truth for completions + XP). */
+  gitProgress: () => http<GitProgress>('/git/progress/'),
+
+  /** Record a completed Git level; awards its XP once into the shared economy. */
+  gitComplete: (levelId: string) =>
+    http<GitCompleteResponse>('/git/complete/', {
+      method: 'POST',
+      body: { level_id: levelId },
+    }),
 }
 
 export type Api = typeof api

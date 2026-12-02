@@ -7,12 +7,18 @@ import { Link } from 'react-router-dom'
 import { Check, GitBranch, Lock, Play, Zap } from 'lucide-react'
 import { LEVELS, totalGitXp } from './levels'
 import { earnedXp, getCompleted, isUnlocked } from './gitProgress'
+import { useGitProgress } from './useGitSync'
 import styles from './Git.module.css'
 
 export function GitTrackPage() {
-  const completed = useMemo(() => getCompleted(), [])
+  const { data } = useGitProgress()
+  // Server truth, unioned with the local cache so progress shows even offline.
+  const completed = useMemo(
+    () => new Set<string>([...(data?.completed_level_ids ?? []), ...getCompleted()]),
+    [data],
+  )
   const done = LEVELS.filter((l) => completed.has(l.id)).length
-  const xp = earnedXp(completed)
+  const xp = data?.earned_xp ?? earnedXp(completed)
   const pct = Math.round((done / LEVELS.length) * 100)
 
   return (

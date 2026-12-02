@@ -6,6 +6,7 @@ DEFAULT_SKILLS = [
     ("networking", "Networking"),
     ("network-automation", "Network automation"),
     ("ansible", "Ansible"),
+    ("version-control", "Version control (Git)"),
 ]
 
 XP_PER_LEVEL = 250

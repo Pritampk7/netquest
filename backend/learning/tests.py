@@ -5,7 +5,15 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
 from .evaluators import evaluate_ansible_playbook
-from .models import Learner, Mission, MissionAttempt, SkillProgress, Submission, Track
+from .models import (
+    GitLevelCompletion,
+    Learner,
+    Mission,
+    MissionAttempt,
+    SkillProgress,
+    Submission,
+    Track,
+)
 
 User = get_user_model()
 VALID_LOOP = '''def get_up_interfaces(interfaces):
@@ -400,3 +408,63 @@ class AsyncGradingAndMentorTests(TestCase):
         self.assertIn("Think about ", body)
         self.assertIn("idempotency.", body)
         self.assertIn('"type": "done"', body)
+
+
+class GitTrackXpTests(TestCase):
+    """The gamified Git track awards XP into the shared economy, once per level."""
+
+    def register(self, name="Ada Lovelace", email="ada@example.com"):
+        r = self.client.post(
+            "/api/auth/register/",
+            data=json.dumps({"name": name, "email": email, "password": "NetQuest!2026"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def complete(self, level_id):
+        return self.client.post(
+            "/api/git/complete/",
+            data=json.dumps({"level_id": level_id}),
+            content_type="application/json",
+        )
+
+    def test_completing_a_level_awards_xp_once(self):
+        self.register()
+        first = self.complete("commit-a-change")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["xp_awarded"], 60)
+        self.assertFalse(first.json()["already_completed"])
+        self.assertEqual(first.json()["profile"]["total_xp"], 60)
+
+        second = self.complete("commit-a-change")
+        self.assertEqual(second.json()["xp_awarded"], 0)
+        self.assertTrue(second.json()["already_completed"])
+        self.assertEqual(second.json()["profile"]["total_xp"], 60)
+
+        learner = Learner.objects.get(user__email="ada@example.com")
+        self.assertEqual(learner.total_xp, 60)
+        self.assertEqual(GitLevelCompletion.objects.filter(learner=learner).count(), 1)
+
+    def test_unknown_level_is_rejected(self):
+        self.register()
+        self.assertEqual(self.complete("not-a-real-level").status_code, 404)
+
+    def test_progress_and_skill_track_completion(self):
+        self.register()
+        for level_id in ("commit-a-change", "branch-to-test", "merge-reviewed"):
+            self.complete(level_id)
+        prog = self.client.get("/api/git/progress/").json()
+        self.assertEqual(len(prog["completed_level_ids"]), 3)
+        self.assertEqual(prog["earned_xp"], 60 + 90 + 90)
+
+        learner = Learner.objects.get(user__email="ada@example.com")
+        skill = SkillProgress.objects.get(learner=learner, slug="version-control")
+        self.assertEqual(skill.score, 50)  # 3 of 6 levels
+
+    def test_git_xp_shows_on_dashboard(self):
+        self.register()
+        self.complete("rollback-revert")  # 100 xp
+        dash = self.client.get("/api/dashboard/").json()
+        self.assertEqual(dash["profile"]["total_xp"], 100)
+        slugs = [s["slug"] for s in dash["skills"]]
+        self.assertIn("version-control", slugs)

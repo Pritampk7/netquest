@@ -124,6 +124,20 @@ export interface MissionDetail extends MissionSummary {
 
 export type MentorMode = 'hint' | 'review'
 
+export interface GitProgress {
+  completed_level_ids: string[]
+  earned_xp: number
+  total_xp: number
+  total_levels: number
+}
+
+export interface GitCompleteResponse {
+  xp_awarded: number
+  already_completed: boolean
+  profile: Profile
+  progress: GitProgress
+}
+
 export interface SubmitResponse {
   passed: boolean
   score: number

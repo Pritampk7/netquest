@@ -22,4 +22,5 @@ export const queryKeys = {
   session: ['session'] as const,
   dashboard: ['dashboard'] as const,
   mission: (slug: string) => ['mission', slug] as const,
+  gitProgress: ['git-progress'] as const,
 }

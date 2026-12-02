@@ -13,8 +13,25 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
+from .git_levels import (
+    GIT_LEVEL_IDS,
+    GIT_LEVEL_XP,
+    GIT_LEVELS,
+    GIT_SKILL_SLUG,
+    GIT_SKILL_TITLE,
+    TOTAL_GIT_XP,
+)
 from .mentor import mentor_available, stream_mentor
-from .models import Learner, Mission, MissionAttempt, SkillProgress, Submission, Track
+from .models import (
+    GitLevelCompletion,
+    Learner,
+    Mission,
+    MissionAttempt,
+    SkillProgress,
+    Submission,
+    Track,
+)
+from .rewards import grant_xp
 from .serializers import (
     DEFAULT_SKILLS,
     get_learner_mission_state,
@@ -402,6 +419,66 @@ def mission_mentor(request, slug):
     response["X-Accel-Buffering"] = "no"  # disable proxy buffering so tokens flow live
     return response
 
+
+
+def _git_progress_payload(learner):
+    ids = list(
+        GitLevelCompletion.objects.filter(learner=learner).values_list("level_id", flat=True)
+    )
+    return {
+        "completed_level_ids": ids,
+        "earned_xp": sum(GIT_LEVEL_XP.get(i, 0) for i in ids),
+        "total_xp": TOTAL_GIT_XP,
+        "total_levels": len(GIT_LEVELS),
+    }
+
+
+@require_GET
+def git_progress(request):
+    """Which Git-track levels this learner has completed (server source of truth)."""
+    learner, error = require_authenticated(request)
+    if error:
+        return error
+    return JsonResponse(_git_progress_payload(learner))
+
+
+@require_POST
+def git_complete(request):
+    """Record a completed Git level and award its XP once (counts on the dashboard)."""
+    learner, error = require_authenticated(request)
+    if error:
+        return error
+    try:
+        payload = json.loads(request.body or "{}")
+    except json.JSONDecodeError:
+        return api_error("Request body must be valid JSON.")
+    level_id = payload.get("level_id") if isinstance(payload, dict) else None
+    if level_id not in GIT_LEVEL_IDS:
+        return api_error("Unknown Git level.", 404)
+
+    _completion, created = GitLevelCompletion.objects.get_or_create(
+        learner=learner, level_id=level_id, defaults={"xp_awarded": GIT_LEVEL_XP[level_id]}
+    )
+
+    awarded = 0
+    if created:
+        awarded = GIT_LEVEL_XP[level_id]
+        grant_xp(learner.id, awarded)
+        # Version-control skill mastery tracks how much of the track is done.
+        done = GitLevelCompletion.objects.filter(learner=learner).count()
+        skill, _ = SkillProgress.objects.get_or_create(
+            learner=learner, slug=GIT_SKILL_SLUG, defaults={"title": GIT_SKILL_TITLE, "score": 0}
+        )
+        skill.score = min(100, round(done / len(GIT_LEVELS) * 100))
+        skill.save(update_fields=["score"])
+
+    fresh = Learner.objects.get(pk=learner.id)
+    return JsonResponse({
+        "xp_awarded": awarded,
+        "already_completed": not created,
+        "profile": profile_payload(fresh),
+        "progress": _git_progress_payload(fresh),
+    })
 
 
 def spa_index(request):

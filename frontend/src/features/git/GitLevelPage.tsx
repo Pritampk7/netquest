@@ -12,6 +12,7 @@ import { GitGraph } from './GitGraph'
 import { GitTerminal, type TerminalLine } from './GitTerminal'
 import { GitWin } from './GitWin'
 import { getCompleted, markCompleted } from './gitProgress'
+import { useCompleteGitLevel } from './useGitSync'
 import styles from './Git.module.css'
 
 export function GitLevelPage() {
@@ -21,11 +22,11 @@ export function GitLevelPage() {
   const index = LEVELS.findIndex((l) => l.id === levelId)
 
   const completedAtMount = useRef(getCompleted())
+  const complete = useCompleteGitLevel()
   const [state, setState] = useState<GitState | null>(() => level?.initial() ?? null)
   const [log, setLog] = useState<TerminalLine[]>([])
   const [solved, setSolved] = useState(false)
   const [showWin, setShowWin] = useState(false)
-  const [alreadyDone, setAlreadyDone] = useState(false)
   const [hintOpen, setHintOpen] = useState(false)
   const [prefill, setPrefill] = useState<{ text: string; n: number }>({ text: '', n: 0 })
 
@@ -52,8 +53,8 @@ export function GitLevelPage() {
     setState(res.state)
     if (res.output) setLog((l) => [...l, { kind: 'out', text: res.output as string }])
     if (!solved && level.goal(res.state)) {
-      setAlreadyDone(completedAtMount.current.has(level.id))
-      markCompleted(level.id)
+      markCompleted(level.id) // optimistic local unlock
+      complete.mutate(level.id) // award XP on the server (counts on the dashboard)
       setSolved(true)
       setShowWin(true)
     }
@@ -154,9 +155,9 @@ export function GitLevelPage() {
 
       {showWin && (
         <GitWin
-          xp={level.xp}
+          xp={complete.data?.xp_awarded ?? level.xp}
           levelTitle={level.title}
-          alreadyDone={alreadyDone}
+          alreadyDone={complete.data?.already_completed ?? completedAtMount.current.has(level.id)}
           hasNext={Boolean(nextLevel)}
           onNext={goNext}
           onReplay={reset}
