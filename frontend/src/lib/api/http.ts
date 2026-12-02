@@ -25,7 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-function readCookie(name: string): string {
+export function readCookie(name: string): string {
   if (typeof document === 'undefined') return ''
   const prefix = `${name}=`
   const found = document.cookie

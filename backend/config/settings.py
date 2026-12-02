@@ -145,3 +145,16 @@ NETQUEST_GRADE_CONCURRENCY = int(os.environ.get("NETQUEST_GRADE_CONCURRENCY", "4
 # A learner may not pile up submissions for the same mission; one in-flight job
 # per (learner, mission) protects the evaluator from a submit-spam loop.
 NETQUEST_MAX_INFLIGHT_PER_MISSION = 1
+
+
+# ---------------------------------------------------------------------------
+# AI Mentor (Claude) — optional, flag-gated
+# ---------------------------------------------------------------------------
+# Set ANTHROPIC_API_KEY to enable the mentor. Without it the feature is disabled
+# and the deterministic evaluator feedback stands on its own (no errors, no cost).
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+# Default to the most capable model for the best coaching. Set to a cheaper model
+# (e.g. claude-haiku-5-5 or claude-sonnet-5-5) to trade quality for cost at scale.
+NETQUEST_MENTOR_MODEL = os.environ.get("NETQUEST_MENTOR_MODEL", "claude-opus-5-5").strip()
+# Soft per-learner daily cap on mentor requests to bound cost.
+NETQUEST_MENTOR_DAILY_LIMIT = int(os.environ.get("NETQUEST_MENTOR_DAILY_LIMIT", "40"))

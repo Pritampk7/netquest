@@ -118,7 +118,11 @@ export interface MissionDetail extends MissionSummary {
   last_score: number | null
   evaluation_criteria: EvaluationCriterion[]
   evaluation_mode: EvaluationMode
+  /** Whether the AI mentor is enabled on this server. */
+  mentor_enabled: boolean
 }
+
+export type MentorMode = 'hint' | 'review'
 
 export interface SubmitResponse {
   passed: boolean

@@ -25,6 +25,7 @@ import { MissionBrief } from './MissionBrief'
 import { EvaluatorConsole, type ConsoleReport } from './EvaluatorConsole'
 import { Rubric } from './Rubric'
 import { RewardOverlay } from './RewardOverlay'
+import { MentorPanel } from './MentorPanel'
 import type { MissionDetail } from '@/types/domain'
 import styles from './MissionPage.module.css'
 
@@ -223,6 +224,10 @@ export function MissionPage() {
           </div>
 
           <EvaluatorConsole phase={submission.phase} error={submission.error} report={report} />
+
+          {mission.mentor_enabled && (
+            <MentorPanel slug={mission.slug} code={code} checks={report?.checks ?? null} />
+          )}
         </section>
       </div>
 

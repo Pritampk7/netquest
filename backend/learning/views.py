@@ -3,14 +3,17 @@ import json
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.http import JsonResponse
+from django.http import JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
+from .mentor import mentor_available, stream_mentor
 from .models import Learner, Mission, MissionAttempt, SkillProgress, Submission, Track
 from .serializers import (
     DEFAULT_SKILLS,
@@ -218,6 +221,8 @@ def mission_detail(request, slug):
         # test inputs and expected outputs stay in evaluation_config on the server.
         "evaluation_criteria": mission.evaluation_config.get("criteria", []),
         "evaluation_mode": "yaml_structure" if mission.task_type == "ansible_playbook" else "isolated_python_tests",
+        # Lets the frontend show the AI mentor panel only when it is enabled.
+        "mentor_enabled": mentor_available(),
     })
 
 
@@ -326,4 +331,74 @@ def submission_status(request, submission_id):
     if error:
         return error
     return JsonResponse(_poll_payload(submission))
+
+
+def _mentor_within_daily_limit(learner):
+    """Soft per-learner daily cap on mentor requests to bound cost."""
+    limit = settings.NETQUEST_MENTOR_DAILY_LIMIT
+    if limit <= 0:
+        return True
+    key = f"mentor:{learner.id}:{timezone.localdate().isoformat()}"
+    used = cache.get(key, 0)
+    if used >= limit:
+        return False
+    # Count this request; expire the counter after a day.
+    try:
+        cache.set(key, used + 1, 60 * 60 * 24)
+    except Exception:  # pragma: no cover - cache is best-effort
+        pass
+    return True
+
+
+@require_POST
+def mission_mentor(request, slug):
+    """Stream AI-mentor coaching for a learner's submission (Server-Sent Events).
+
+    Optional feature: returns 503 when no ANTHROPIC_API_KEY is configured, so the
+    deterministic evaluator feedback always stands on its own.
+    """
+    learner, error = require_authenticated(request)
+    if error:
+        return error
+    if not mentor_available():
+        return api_error("The AI mentor is not enabled on this server.", 503)
+
+    try:
+        payload = json.loads(request.body or "{}")
+    except json.JSONDecodeError:
+        return api_error("Request body must be valid JSON.")
+    if not isinstance(payload, dict):
+        return api_error("Request body must be a JSON object.")
+
+    mode = payload.get("mode", "hint")
+    if mode not in ("hint", "review"):
+        return api_error("mode must be 'hint' or 'review'.")
+    code = payload.get("code", "")
+    if not isinstance(code, str) or not code.strip():
+        return api_error("Add some code before asking the mentor.")
+    if len(code.encode("utf-8")) > 30_000:
+        return api_error("Keep your submission under 30 KB.")
+
+    if not _mentor_within_daily_limit(learner):
+        return api_error("You've reached today's mentor limit. Try again tomorrow.", 429)
+
+    mission = get_object_or_404(Mission.objects.select_related("track"), slug=slug)
+    attempt = MissionAttempt.objects.filter(learner=learner, mission=mission).first()
+    checks = attempt.check_results if attempt else []
+
+    def event_stream():
+        try:
+            for chunk in stream_mentor(mission, code, checks, mode):
+                yield f"data: {json.dumps({'type': 'delta', 'text': chunk})}\n\n"
+            yield f"data: {json.dumps({'type': 'done'})}\n\n"
+        except Exception:  # pragma: no cover - upstream/model failure
+            import logging
+
+            logging.getLogger("netquest.mentor").exception("Mentor stream failed")
+            yield f"data: {json.dumps({'type': 'error', 'message': 'The mentor is unavailable right now. Please try again.'})}\n\n"
+
+    response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
+    response["Cache-Control"] = "no-cache"
+    response["X-Accel-Buffering"] = "no"  # disable proxy buffering so tokens flow live
+    return response
 
