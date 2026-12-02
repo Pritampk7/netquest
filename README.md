@@ -101,7 +101,65 @@ The Ansible missions validate YAML syntax and inspect playbook structure (hosts,
 | POST | `/api/auth/logout/` | CSRF required | End learner session |
 | GET | `/api/dashboard/` | Required | Learner stats, tracks, mission state and leaderboard |
 | GET | `/api/missions/<slug>/` | Required | Open an unlocked mission; only public rubric data is returned |
-| POST | `/api/missions/<slug>/submit/` | Required + CSRF | Evaluate a solution and award XP once |
+| POST | `/api/missions/<slug>/submit/` | Required + CSRF | Enqueue a solution for grading; returns a job (inline result in eager mode) |
+| GET | `/api/submissions/<id>/` | Required (owner) | Poll a submission's grading state; carries the full result once done |
+| POST | `/api/missions/<slug>/mentor/` | Required + CSRF | Stream AI-mentor coaching (SSE); 503 when the mentor is disabled |
+
+## Scaling: the async grading pipeline
+
+Grading no longer runs inside the HTTP request. A submission is written to a
+`Submission` log, enqueued onto a **Celery + Redis** queue, and graded by a
+**worker pool** whose `--concurrency` caps how many Docker evaluator containers
+run at once. The web process returns immediately (`202` with a job id) and the
+frontend polls `/api/submissions/<id>/`. A burst of submissions queues and
+drains instead of spawning one container per request — verified with a 16-way
+simultaneous load test (all accepted in ~130 ms, drained in ~1.2 s).
+
+**Graceful fallback:** with no `CELERY_BROKER_URL` set, grading runs inline
+(eager) in the web process, so local development needs neither Redis nor a
+worker and `submit` returns the result immediately.
+
+Run the full async stack locally with one command:
+
+```bash
+./scripts/dev-stack.sh      # Redis (Docker) + Celery worker + Django
+```
+
+Or manually:
+
+```bash
+docker compose up -d redis
+export CELERY_BROKER_URL=redis://localhost:6379/0
+cd backend
+venv/bin/celery -A config worker --loglevel=info --concurrency=4   # terminal 1
+venv/bin/python manage.py runserver 8000                            # terminal 2
+```
+
+For real parallelism beyond a handful of workers, use Postgres
+(`docker compose --profile postgres up -d`, then `DB_ENGINE=postgres`); SQLite is
+configured with WAL + a busy timeout but is for development only. All settings
+are documented in `backend/.env.example`.
+
+## AI Mentor (optional)
+
+NetQuest's signature feature: a Claude-powered mentor that coaches the learner's
+automation mindset rather than just passing or failing their code. It streams
+token-by-token over Server-Sent Events, in two modes — a Socratic **hint** and a
+**review** that explains why checks failed and ties the fix to an automation
+principle (idempotency, reusable functions, structured data, scaling to many
+devices). It never sees hidden test inputs or expected outputs.
+
+It is **off by default** and enabled by an API key — without one the endpoint
+returns `503` and the deterministic evaluator feedback stands on its own:
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+# optional: trade coaching quality for cost at scale
+export NETQUEST_MENTOR_MODEL=claude-haiku-5-5
+```
+
+A prompt-cached per-mission context keeps repeat calls cheap, and a soft
+per-learner daily cap (`NETQUEST_MENTOR_DAILY_LIMIT`) bounds spend.
 
 ## Database configuration
 
@@ -134,7 +192,7 @@ cd frontend
 npm run build
 ```
 
-The backend tests cover authentication, per-learner unlocking, duplicate XP protection, best-score retention, hidden-test confidentiality, Ansible YAML validation and CSRF behavior.
+The backend tests cover authentication, per-learner unlocking, duplicate XP protection, best-score retention, hidden-test confidentiality, Ansible YAML validation, CSRF behavior, the async grading job + poll endpoint (submission ownership included), and the AI-mentor gate and streaming.
 
 ## Important security boundary
 

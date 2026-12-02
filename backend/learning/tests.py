@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
 from .evaluators import evaluate_ansible_playbook
-from .models import Learner, Mission, MissionAttempt, SkillProgress, Track
+from .models import Learner, Mission, MissionAttempt, SkillProgress, Submission, Track
 
 User = get_user_model()
 VALID_LOOP = '''def get_up_interfaces(interfaces):
@@ -132,9 +132,11 @@ class NetQuestPhaseTwoTests(TestCase):
         learner = Learner.objects.get(user__email="ada@example.com")
         attempt = MissionAttempt.objects.get(learner=learner, mission=self.first_mission)
         self.assertEqual(first.status_code, 200)
-        self.assertEqual(first.json()["xp_awarded"], 100)
-        self.assertEqual(second.json()["xp_awarded"], 0)
-        self.assertTrue(second.json()["already_completed"])
+        # Submit now returns a grading job; in eager mode (no broker) the result
+        # is graded inline and carried under "result".
+        self.assertEqual(first.json()["result"]["xp_awarded"], 100)
+        self.assertEqual(second.json()["result"]["xp_awarded"], 0)
+        self.assertTrue(second.json()["result"]["already_completed"])
         self.assertEqual(learner.total_xp, 100)
         self.assertEqual(attempt.xp_awarded, 100)
         self.assertEqual(attempt.attempts_count, 2)
@@ -178,8 +180,8 @@ class NetQuestPhaseTwoTests(TestCase):
         )
         learner = Learner.objects.get(user__email="ada@example.com")
         attempt = MissionAttempt.objects.get(learner=learner, mission=self.first_mission)
-        self.assertEqual(first.json()["score"], 60)
-        self.assertEqual(second.json()["score"], 40)
+        self.assertEqual(first.json()["result"]["score"], 60)
+        self.assertEqual(second.json()["result"]["score"], 40)
         self.assertEqual(attempt.score, 60)
         self.assertEqual(learner.total_xp, 0)
 
@@ -300,3 +302,101 @@ class AnsibleIdempotencyEvaluatorTests(TestCase):
         self.assertFalse(result["passed"])
         unsafe = next(check for check in result["checks"] if check["name"] == "No raw command")
         self.assertFalse(unsafe["passed"])
+
+
+class AsyncGradingAndMentorTests(TestCase):
+    """Covers the B1 async grading job + poll endpoint and the B2 mentor gate."""
+
+    def setUp(self):
+        self.track = Track.objects.create(
+            slug="beginner", title="Beginner", level="beginner", order=1
+        )
+        self.mission = Mission.objects.create(
+            track=self.track,
+            slug="python-up-interfaces",
+            day_number=1,
+            title="Find the interfaces that are up",
+            summary="Filter interface data.",
+            task_type="python_function",
+            evaluation_config=python_config(),
+            xp_reward=100,
+        )
+
+    def register(self, name, email):
+        response = self.client.post(
+            "/api/auth/register/",
+            data=json.dumps({"name": name, "email": email, "password": "NetQuest!2026"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+
+    @patch("learning.evaluators.run_python_in_sandbox")
+    def test_submit_creates_submission_job_and_poll_returns_result(self, sandbox):
+        sandbox.return_value = passed_python_result()
+        self.register("Ada Lovelace", "ada@example.com")
+        resp = self.client.post(
+            "/api/missions/python-up-interfaces/submit/",
+            data=json.dumps({"code": VALID_LOOP}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertIn("submission_id", data)
+        self.assertEqual(data["status"], "done")  # eager: graded inline
+        self.assertTrue(data["result"]["passed"])
+
+        sub = Submission.objects.get(pk=data["submission_id"])
+        self.assertEqual(sub.status, Submission.STATUS_DONE)
+        self.assertEqual(sub.result["xp_awarded"], 100)
+
+        poll = self.client.get(f"/api/submissions/{sub.id}/")
+        self.assertEqual(poll.status_code, 200)
+        self.assertEqual(poll.json()["status"], "done")
+        self.assertTrue(poll.json()["result"]["passed"])
+
+    @patch("learning.evaluators.run_python_in_sandbox")
+    def test_cannot_poll_another_learners_submission(self, sandbox):
+        sandbox.return_value = passed_python_result()
+        self.register("Ada Lovelace", "ada@example.com")
+        resp = self.client.post(
+            "/api/missions/python-up-interfaces/submit/",
+            data=json.dumps({"code": VALID_LOOP}),
+            content_type="application/json",
+        )
+        sid = resp.json()["submission_id"]
+        self.client.post("/api/auth/logout/", content_type="application/json")
+        self.register("Grace Hopper", "grace@example.com")
+        poll = self.client.get(f"/api/submissions/{sid}/")
+        self.assertEqual(poll.status_code, 404)
+
+    def test_mission_detail_reports_mentor_disabled(self):
+        self.register("Ada Lovelace", "ada@example.com")
+        detail = self.client.get("/api/missions/python-up-interfaces/").json()
+        self.assertFalse(detail["mentor_enabled"])
+
+    def test_mentor_endpoint_returns_503_when_disabled(self):
+        self.register("Ada Lovelace", "ada@example.com")
+        resp = self.client.post(
+            "/api/missions/python-up-interfaces/mentor/",
+            data=json.dumps({"mode": "hint", "code": "def f():\n    pass\n"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 503)
+
+    @patch("learning.views.stream_mentor")
+    @patch("learning.views.mentor_available")
+    def test_mentor_streams_tokens_when_enabled(self, available, stream):
+        available.return_value = True
+        stream.return_value = iter(["Think about ", "idempotency."])
+        self.register("Ada Lovelace", "ada@example.com")
+        resp = self.client.post(
+            "/api/missions/python-up-interfaces/mentor/",
+            data=json.dumps({"mode": "hint", "code": "def f():\n    pass\n"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "text/event-stream")
+        body = b"".join(resp.streaming_content).decode()
+        self.assertIn("Think about ", body)
+        self.assertIn("idempotency.", body)
+        self.assertIn('"type": "done"', body)

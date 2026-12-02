@@ -158,3 +158,25 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
 NETQUEST_MENTOR_MODEL = os.environ.get("NETQUEST_MENTOR_MODEL", "claude-opus-5-5").strip()
 # Soft per-learner daily cap on mentor requests to bound cost.
 NETQUEST_MENTOR_DAILY_LIMIT = int(os.environ.get("NETQUEST_MENTOR_DAILY_LIMIT", "40"))
+
+
+# ---------------------------------------------------------------------------
+# Logging — concise, leveled output for the web and worker processes
+# ---------------------------------------------------------------------------
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "concise": {"format": "[{levelname}] {asctime} {name}: {message}", "style": "{"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "concise"},
+    },
+    "root": {"handlers": ["console"], "level": os.environ.get("DJANGO_LOG_LEVEL", "INFO")},
+    "loggers": {
+        "netquest": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "netquest.grading": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "netquest.tasks": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "netquest.mentor": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
+}

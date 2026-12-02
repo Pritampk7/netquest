@@ -1,0 +1,41 @@
+# Supporting infrastructure for NetQuest's async grading pipeline.
+#
+# This runs the stateful dependencies (Redis broker, optional Postgres). The web
+# and worker processes run on the host because grading shells out to the Docker
+# evaluator on the host daemon — see scripts/dev-stack.sh and the README.
+#
+#   docker compose up -d redis            # async grading (Redis broker)
+#   docker compose --profile postgres up -d   # also start Postgres
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: netquest-redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: netquest-postgres
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-netquest}
+      POSTGRES_USER: ${POSTGRES_USER:-netquest}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-netquest}
+    ports:
+      - "5432:5432"
+    volumes:
+      - netquest-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-netquest}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  netquest-pgdata:
