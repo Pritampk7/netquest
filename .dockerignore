@@ -1,0 +1,18 @@
+# Keep the build context small and never ship local state or secrets.
+**/venv
+**/.venv
+**/__pycache__
+**/*.pyc
+**/node_modules
+**/dist
+frontend/.vite
+backend/staticfiles
+**/*.sqlite3
+**/*.sqlite3-wal
+**/*.sqlite3-shm
+**/.env
+**/.env.*
+.git
+.gitignore
+**/.DS_Store
+scratchpad

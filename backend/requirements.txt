@@ -13,3 +13,9 @@ packaging>=23
 # AI Mentor (optional). Without ANTHROPIC_API_KEY the mentor is simply disabled
 # and the deterministic evaluator feedback stands on its own.
 anthropic>=2,<3
+
+# Production hosting (Render / any PaaS): WSGI server, static file serving,
+# and single DATABASE_URL parsing for managed Postgres (Render/Neon/Supabase).
+gunicorn>=23,<24
+whitenoise>=6.6,<7
+dj-database-url>=2.2,<4

@@ -7,7 +7,7 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.http import JsonResponse, StreamingHttpResponse
+from django.http import HttpResponse, HttpResponseNotFound, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -402,3 +402,18 @@ def mission_mentor(request, slug):
     response["X-Accel-Buffering"] = "no"  # disable proxy buffering so tokens flow live
     return response
 
+
+
+def spa_index(request):
+    """Serve the built React SPA's index.html for any non-API client route.
+
+    WhiteNoise serves the hashed assets and the root index; this view backs deep
+    links (e.g. /mission/foo) so a refresh or shared link loads the app.
+    """
+    index = settings.FRONTEND_DIST / "index.html"
+    if index.exists():
+        return HttpResponse(index.read_bytes(), content_type="text/html; charset=utf-8")
+    return HttpResponseNotFound(
+        "The frontend has not been built. Run 'npm run build' in frontend/ "
+        "(or deploy the production image)."
+    )

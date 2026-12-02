@@ -23,6 +23,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # WhiteNoise serves the built frontend's static assets in production.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -180,3 +182,45 @@ LOGGING = {
         "netquest.mentor": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }
+
+
+# ---------------------------------------------------------------------------
+# Production hosting (Render / any PaaS) — safe no-ops in local dev
+# ---------------------------------------------------------------------------
+# Render (and most PaaS) terminate TLS at a proxy and forward the scheme here.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Trust the platform-provided external hostname automatically.
+_RENDER_HOST = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+if _RENDER_HOST:
+    ALLOWED_HOSTS.append(_RENDER_HOST)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{_RENDER_HOST}")
+
+# A single DATABASE_URL (Render, Neon, Supabase, etc.) overrides the discrete
+# POSTGRES_* settings when present.
+_DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+if _DATABASE_URL:
+    import dj_database_url
+
+    DATABASES["default"] = dj_database_url.parse(
+        _DATABASE_URL, conn_max_age=600, ssl_require=True
+    )
+
+# Serve the built React SPA (Vite dist) same-origin, so session cookies + CSRF
+# work without any cross-origin setup. WhiteNoise serves the hashed assets and
+# index.html; a catch-all view (see urls.py) returns index.html for client routes.
+FRONTEND_DIST = Path(
+    os.environ.get("NETQUEST_FRONTEND_DIST", str(BASE_DIR.parent / "frontend" / "dist"))
+)
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+if FRONTEND_DIST.exists():
+    WHITENOISE_ROOT = str(FRONTEND_DIST)  # serve the SPA's assets + index.html at /
+    WHITENOISE_INDEX_FILE = True
+
+# The Python evaluator runs without a Docker daemon on PaaS hosts. Set
+# NETQUEST_EVALUATOR_MODE=subprocess there (see sandbox.py for the tradeoffs).
+NETQUEST_EVALUATOR_MODE = os.environ.get("NETQUEST_EVALUATOR_MODE", "docker")
