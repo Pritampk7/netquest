@@ -1,104 +1,109 @@
-# Deploying NetQuest for free (Render)
+# Deploy NetQuest for a free, durable beta (lasts well beyond 30 days)
 
-This gets a public, shareable URL on Render's free tier for testing with invited
-users. The app runs as **one Docker service** that serves the React SPA and the
-Django API same-origin; Python submissions are graded in an **isolated
-subprocess** (no Docker daemon required on the host).
+This stands up a public URL on **Render's free tier** with a **free Neon
+Postgres** so your beta users' accounts and progress persist indefinitely (unlike
+Render's own free database, which self-deletes after ~30 days).
 
-> **Security note — read this.** On the free (PaaS) path, grading uses a
-> subprocess sandbox (restricted Python builtins + CPU/memory limits), which is a
-> **weaker boundary than the Docker/container grading** used in local dev. It is
-> appropriate for **testers you personally invite**, not an anonymous public
-> launch. A determined sandbox escape could reach the web process's environment
-> (DB credentials, any API key) and network. Keep secrets minimal, keep the
-> mentor key off unless you need it, and move to the VM path (Docker-isolated
-> grading) before opening it to the public. See `sandbox.py` for details.
+The app runs as **one Docker service** that serves the React SPA and the Django
+API same-origin; Python submissions are graded in an **isolated subprocess** (no
+Docker daemon needed on the host).
 
-## What you need (all free)
+> **Security note.** On this PaaS path, grading uses a subprocess sandbox
+> (restricted Python builtins + CPU/memory limits) — a **weaker boundary than
+> Docker-isolated grading**. It's appropriate for **beta testers you personally
+> invite**, not an anonymous public launch. See `backend/learning/sandbox.py`.
 
-- A **GitHub** account (Render deploys from a Git repo).
-- A **Render** account — https://render.com (sign up with GitHub).
-- *Optional:* a **Neon** Postgres database (https://neon.tech) for a database
-  that doesn't expire — Render's free Postgres is deleted ~30 days after
-  creation. The blueprint works without this; add it when you want the test to
-  outlast a month.
-- *Optional:* an **Anthropic API key** to turn on the AI mentor.
+Total time: ~15 minutes, all free, no credit card.
 
-## 1. Push the code to GitHub
+---
 
-From the repo root (you're on branch `backend-platform`):
+## Step 1 — Create a free, durable database (Neon)
+
+1. Sign up at **https://neon.tech** (free, no card).
+2. Create a project (any name, nearest region).
+3. Copy the **connection string**. Use the **pooled** one if offered — it looks
+   like:
+   `postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require`
+4. Keep it handy for Step 3. (Neon's free tier has no expiry and no card.)
+
+## Step 2 — Put the code on GitHub
+
+Render deploys from a Git repo. From the repo root:
 
 ```bash
-git checkout -b main            # Render deploys a branch; main is simplest
+git checkout -b main
 git remote add origin https://github.com/<you>/netquest.git
 git push -u origin main
 ```
 
-(Or use the GitHub CLI: `gh repo create netquest --private --source=. --push`.)
+(Or with the GitHub CLI: `gh repo create netquest --private --source=. --push`.)
 
-## 2. Deploy on Render (one click, via the blueprint)
+## Step 3 — Deploy on Render (Blueprint)
 
-The repo includes `render.yaml`, so Render provisions everything for you:
+1. Sign in at **https://render.com** (sign up with GitHub).
+2. **New +** → **Blueprint** → connect your repo, pick the `main` branch.
+3. Render reads `render.yaml` and shows the `netquest` web service. It will ask
+   for the `sync: false` values — set:
+   - **`DATABASE_URL`** = your Neon connection string from Step 1.
+   - `ANTHROPIC_API_KEY` = leave blank (mentor stays off) unless you want it.
+4. Click **Apply**. First build takes a few minutes (builds the frontend, then
+   the Python image, runs migrations, seeds the 16 missions, starts gunicorn).
 
-1. In Render: **New +** → **Blueprint**.
-2. Connect your GitHub repo and pick the branch you pushed (`main`).
-3. Render reads `render.yaml` and shows a free **web service** (`netquest`) plus a
-   free **Postgres** (`netquest-db`). Click **Apply**.
-4. First build takes a few minutes (it builds the frontend, then the Python
-   image, runs migrations, seeds the 16 missions, and starts gunicorn).
+You get a URL like `https://netquest.onrender.com`. Register, open the day-1
+mission, **Run & submit** — grading runs in the subprocess evaluator; XP,
+streaks, the leaderboard and the Git track all persist to Neon.
 
-When it's live you get a URL like `https://netquest.onrender.com`. Open it,
-register an account, open the day-1 mission, and **Run & submit** — grading runs
-in the subprocess evaluator.
+> If you forget `DATABASE_URL`, the app **refuses to boot** (with a clear log
+> message) rather than silently running on throwaway SQLite — set it and redeploy.
 
-> The free web service **sleeps after 15 minutes idle**; the next visit takes
-> ~30s to wake. That's normal on the free tier.
+## Step 4 — Keep it awake (recommended)
 
-## 3. (Optional) Turn on the AI mentor
+Render's free service **sleeps after 15 minutes idle** (first visit then takes
+~30s). Create a free monitor at **https://uptimerobot.com** pinging
+`https://<your-app>.onrender.com/api/health/` every ~10 minutes. This keeps it
+warm during your beta and doubles as uptime monitoring.
 
-In the Render dashboard → your `netquest` service → **Environment**, set:
+## Step 5 — (Optional) Turn on the AI mentor
 
-- `ANTHROPIC_API_KEY` = your key (`sk-ant-...`)
-- `NETQUEST_MENTOR_MODEL` = `claude-haiku-5-5` (cheap) — already the blueprint
-  default; use `claude-sonnet-5-5` or `claude-opus-5-5` for richer coaching.
+Render dashboard → your service → **Environment**:
 
-Save; Render redeploys. The Mentor panel then appears in the mission workspace.
-Leave the key unset to keep the mentor off (and free).
+- `ANTHROPIC_API_KEY` = `sk-ant-...`
+- `NETQUEST_MENTOR_MODEL` = `claude-haiku-5-5` (cheap; the blueprint default)
 
-## 4. (Optional) Use a database that doesn't expire
+Save; Render redeploys and the Mentor panel appears in the mission workspace.
+Leave the key unset to keep the mentor off and free.
 
-Create a free Postgres on Neon, copy its connection string, then on the Render
-service set `DATABASE_URL` to that string (this overrides the bundled Render DB).
-Redeploy. Your learners' accounts and progress then persist indefinitely.
+---
 
 ## Environment variables (reference)
 
-| Variable | Set by blueprint | Purpose |
+| Variable | How it's set | Purpose |
 |---|---|---|
-| `DATABASE_URL` | yes (Render DB) | Postgres connection; override with Neon for durability |
-| `DJANGO_SECRET_KEY` | yes (generated) | Django secret |
+| `DATABASE_URL` | you (Neon string) | Durable Postgres — **required** in production |
+| `DJANGO_SECRET_KEY` | blueprint (generated) | Django secret |
 | `DJANGO_DEBUG` | `0` | Production mode (secure cookies, no debug pages) |
 | `NETQUEST_EVALUATOR_MODE` | `subprocess` | Grade without a Docker daemon |
-| `WEB_CONCURRENCY` | `2` | gunicorn workers |
+| `WEB_CONCURRENCY` | `1` | gunicorn workers (safe for 512 MB free) |
 | `ANTHROPIC_API_KEY` | you (optional) | Enables the AI mentor |
 | `NETQUEST_MENTOR_MODEL` | `claude-haiku-5-5` | Mentor model |
+| `NETQUEST_ALLOW_SQLITE` | unset | Only set `=1` for a deliberate throwaway local run |
 
 `RENDER_EXTERNAL_HOSTNAME` and `PORT` are set by Render automatically; Django
-trusts the hostname for `ALLOWED_HOSTS` and CSRF.
+trusts the hostname for `ALLOWED_HOSTS` and CSRF, and reads the TLS scheme from
+the proxy header.
 
 ## Verify / troubleshoot
 
-- **Blank page** → check the service logs built the frontend and collected static
-  files; hard-refresh (assets are content-hashed).
-- **403 on submit** → make sure you're on `https` (secure cookies need it; Render
-  provides it) and that you registered/logged in first.
-- **Evaluator error** → confirm `NETQUEST_EVALUATOR_MODE=subprocess` is set.
-- **Health check**: `GET /api/health/` should return `{"status":"ok"}`.
+- **Won't boot, logs say "Refusing to run … on SQLite"** → `DATABASE_URL` isn't
+  set; add your Neon string and redeploy.
+- **Blank page** → check the build logs built the frontend and collected static;
+  hard-refresh (assets are content-hashed).
+- **403 on submit** → you must be on `https` (Render provides it) and logged in.
+- **Health check**: `GET /api/health/` returns `{"status":"ok"}`.
 
 ## Want the stronger, Docker-isolated version instead?
 
 That needs a host with a Docker daemon — a small free VM (Oracle Cloud Always
 Free, or an AWS/GCP free-tier VM). There the full stack runs via
 `docker-compose` (nginx + Django + Celery worker + Redis + the container
-evaluator), keeping real container isolation and the async grading pipeline. Ask
-and this repo can add that path.
+evaluator), keeping real container isolation and the async grading pipeline.

@@ -196,14 +196,36 @@ if _RENDER_HOST:
     ALLOWED_HOSTS.append(_RENDER_HOST)
     CSRF_TRUSTED_ORIGINS.append(f"https://{_RENDER_HOST}")
 
-# A single DATABASE_URL (Render, Neon, Supabase, etc.) overrides the discrete
-# POSTGRES_* settings when present.
+# A single DATABASE_URL (Neon, Supabase, Render, etc.) overrides the discrete
+# POSTGRES_* settings when present. conn_health_checks keeps things working with
+# serverless Postgres that auto-suspends when idle (e.g. Neon).
 _DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 if _DATABASE_URL:
     import dj_database_url
 
     DATABASES["default"] = dj_database_url.parse(
-        _DATABASE_URL, conn_max_age=600, ssl_require=True
+        _DATABASE_URL, conn_max_age=600, conn_health_checks=True, ssl_require=True
+    )
+
+# Fail fast instead of silently running production on SQLite: the host disk is
+# ephemeral on PaaS, so that would lose every account on the next restart. Set
+# DATABASE_URL to a managed Postgres, or NETQUEST_ALLOW_SQLITE=1 only for a
+# throwaway local run of the production image.
+import sys as _sys
+
+_TESTING = "test" in _sys.argv
+if (
+    not DEBUG
+    and not _TESTING
+    and DATABASES["default"]["ENGINE"].endswith("sqlite3")
+    and os.environ.get("NETQUEST_ALLOW_SQLITE", "0").lower() not in {"1", "true", "yes"}
+):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        "Refusing to run with DEBUG=0 on SQLite — data on the host disk is ephemeral "
+        "and will be lost on restart. Set DATABASE_URL to a managed Postgres "
+        "(e.g. a free Neon database), or set NETQUEST_ALLOW_SQLITE=1 for a throwaway run."
     )
 
 # Serve the built React SPA (Vite dist) same-origin, so session cookies + CSRF
